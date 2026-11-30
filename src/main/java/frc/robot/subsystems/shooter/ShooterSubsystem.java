@@ -16,6 +16,7 @@ import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.Distance;
 import edu.wpi.first.units.measure.LinearVelocity;
 import edu.wpi.first.units.measure.Time;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
@@ -104,6 +105,12 @@ public final class ShooterSubsystem extends SubsystemBase {
             m_autoStowTimer.reset();
             hoodStow();
         }
+        if (DriverStation.isDisabled()) {
+            StateMachine.setShooterState(ShooterState.Idle);
+            m_realState = RealState.Disabled;
+        } else {
+            m_realState = determineRealState();
+        }
 
         // final boolean launcherTuning = LiveConfig.getLauncherTuning();
         // m_launcherTuning = launcherTuning;
@@ -157,7 +164,6 @@ public final class ShooterSubsystem extends SubsystemBase {
             case Reversing -> m_wantedState = WantedState.Reverse;
         }
         applyOutPuts();
-        determineRealState();
     }
 
     private void applyOutPuts() {
