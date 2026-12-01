@@ -18,12 +18,16 @@ public final class IndexerIOReal implements IndexerIO {
     // One private final TalonFX. Its constructor takes the CAN id and the name of the bus the device is on.
     // indexerMotorId comes from the static import at the top of the file
 
+    private final TalonFX m_indexerroller = new TalonFX(indexerMotorId, Constants.CANBUS);
     private final TalonFX m_topRollerMotor = new TalonFX(topRollerMotorId, Constants.CANBUS);
     private final TalonFX m_lowerKickerMotor = new TalonFX(lowerKickerMotorId, Constants.CANBUS);
 
     // TODO 2: the two status signals, velocity and supply current.
     // Copy the shape of the four below. getVelocity() does not read the motor; it gives you a
     // handle on the newest copy the library already holds, so you ask for it once here and keep it.
+
+    private final StatusSignal<AngularVelocity> m_indexerVelocitySignal = m_indexerroller.getVelocity();
+    private final StatusSignal<Current> m_indexerCurrentSignal = m_indexerroller.getSupplyCurrent();
 
     private final StatusSignal<AngularVelocity> m_topRollerVelocitySignal = m_topRollerMotor.getVelocity();
     private final StatusSignal<Current> m_topRollerCurrentSignal = m_topRollerMotor.getSupplyCurrent();
@@ -34,6 +38,8 @@ public final class IndexerIOReal implements IndexerIO {
     // TODO 3: the control request.
     // One MotionMagicVelocityVoltage, built at 0d, with .withEnableFOC(true).
 
+    private final MotionMagicVelocityVoltage m_indexerrollerVelocityRequest =
+            new MotionMagicVelocityVoltage(0d).withEnableFOC(true);
     private final MotionMagicVelocityVoltage m_topRollerVelocityRequest =
             new MotionMagicVelocityVoltage(0d).withEnableFOC(true);
     private final MotionMagicVelocityVoltage m_lowerKickerVelocityRequest =
@@ -77,6 +83,17 @@ public final class IndexerIOReal implements IndexerIO {
         lowerKickerConfig.Slot0.kV = indexerPidV;
         lowerKickerConfig.MotionMagic.MotionMagicAcceleration = indexerTargetAcceleration;
 
+        var indexerMotorConfig = new TalonFXConfiguration();
+        indexerMotorConfig.MotorOutput.NeutralMode = indexerNeutralMode;
+        indexerMotorConfig.MotorOutput.Inverted = indexerInverted;
+        //
+        indexerMotorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
+        indexerMotorConfig.CurrentLimits.SupplyCurrentLimit = indexerCurrentLimit;
+        //
+        indexerMotorConfig.Slot0.kP = indexerPidP;
+        indexerMotorConfig.Slot0.kV = indexerPidV;
+        indexerMotorConfig.MotionMagic.MotionMagicAcceleration = indexerTargetAcceleration;
+
         // PhoenixUtil.tryUntilOk(5, () -> m_indexerMotor.getConfigurator().apply(indexerConfig));
         // PhoenixUtil.tryUntilOk(5, () -> m_topRollerMotor.getConfigurator().apply(topRollerConfig));
         // PhoenixUtil.tryUntilOk(5, () -> m_lowerKickerMotor.getConfigurator().apply(lowerKickerConfig));
@@ -85,6 +102,8 @@ public final class IndexerIOReal implements IndexerIO {
         // MotorAction.configureMotor("Indexer Roller", <motor>, <config>).run();
         // run() waits a quarter second for the controller to acknowledge, and retries five times.
 
+        MotorAction.configureMotor("indexer motor", m_indexerroller, indexerMotorConfig)
+                .run();
         MotorAction.configureMotor("Indexer Top Roller", m_topRollerMotor, topRollerConfig)
                 .run();
         MotorAction.configureMotor("Lower Kicker", m_lowerKickerMotor, lowerKickerConfig)
@@ -96,6 +115,8 @@ public final class IndexerIOReal implements IndexerIO {
 
         BaseStatusSignal.setUpdateFrequencyForAll(
                 50d,
+                m_indexerVelocitySignal,
+                m_indexerCurrentSignal,
                 m_topRollerVelocitySignal,
                 m_topRollerCurrentSignal,
                 m_lowerKickerVelocitySignal,
@@ -108,6 +129,8 @@ public final class IndexerIOReal implements IndexerIO {
         // One call rather than one per signal, because each call costs its own wait.
 
         BaseStatusSignal.refreshAll(
+                m_indexerCurrentSignal,
+                m_indexerVelocitySignal,
                 m_topRollerVelocitySignal,
                 m_topRollerCurrentSignal,
                 m_lowerKickerVelocitySignal,
@@ -117,6 +140,10 @@ public final class IndexerIOReal implements IndexerIO {
         //   indexerTargetVelocityRPS  PhoenixUtil.getRequestVelocity(<motor>.getAppliedControl())
         //   indexerVelocityRPS        the velocity signal's getValueAsDouble()
         //   indexerCurrentAmps        the current signal's getValueAsDouble()
+
+        inputs.indexerTargetVelocityRPS = PhoenixUtil.getRequestVelocity(m_indexerroller.getAppliedControl());
+        inputs.indexerVelocityRPS = m_indexerVelocitySignal.getValueAsDouble();
+        inputs.indexerCurrentAmps = m_indexerCurrentSignal.getValueAsDouble();
 
         inputs.topRollerTargetVelocityRPS = PhoenixUtil.getRequestVelocity(m_topRollerMotor.getAppliedControl());
         inputs.topRollerVelocityRPS = m_topRollerVelocitySignal.getValueAsDouble();
@@ -131,12 +158,14 @@ public final class IndexerIOReal implements IndexerIO {
     public void indexerVelocity(AngularVelocity velocity) {
         // TODO 7: one line. Send the request from TODO 3 with this velocity on it. topRollerVelocity
         // below is the same line. That sends a target, not a voltage; the controller picks the volts.
+        m_indexerroller.setControl(m_indexerrollerVelocityRequest.withVelocity(velocity));
     }
 
     @Override
     public void indexerStop() {
         // TODO 8: one line. Stop commanding the motor at all, rather than commanding zero.
         // topRollerStop below is the same line.
+        m_indexerroller.disable();
     }
 
     @Override
