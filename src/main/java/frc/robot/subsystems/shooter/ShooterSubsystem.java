@@ -95,8 +95,6 @@ public final class ShooterSubsystem extends SubsystemBase {
         m_io.updateInputs(m_inputs);
         Logger.processInputs("Shooter", m_inputs);
         Logger.recordOutput("ShooterShouldIndex", m_shouldIndex());
-        Logger.recordOutput("ShooterWantedState", getWantedState());
-        Logger.recordOutput("ShooterRealState", getRealState());
 
         if (ZeroingCommand.isSubsystemZeroing(this)) return;
 
@@ -164,6 +162,8 @@ public final class ShooterSubsystem extends SubsystemBase {
             case Reversing -> m_wantedState = WantedState.Reverse;
         }
         applyOutPuts();
+        Logger.recordOutput("ShooterWantedState", m_wantedState);
+        Logger.recordOutput("ShooterRealState", m_realState);
     }
 
     private void applyOutPuts() {
